@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NFC Card Scanner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Roboto,Arial,sans-serif;background:#f1f4f8;color:#17202e}
+header{background:#14324f;color:#fff;padding:14px 20px;font-size:20px;font-weight:600}
+main{max-width:920px;margin:auto;padding:14px}
+.box{background:#fff;border:1px solid #dde3ec;border-radius:10px;padding:14px;margin-bottom:12px}
+label{font-size:12px;color:#5a6678;display:block;margin-bottom:3px}
+input,select,button{font:inherit;padding:8px 10px;border:1px solid #bcc6d4;border-radius:7px;max-width:100%}
+button{background:#14589c;color:#fff;border-color:#14589c;cursor:pointer}button.alt{background:#fff;color:#14589c}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+#scan{width:100%;font-size:22px;text-align:center;border:2px dashed #14589c;padding:12px}
+#result{margin-top:10px;border-radius:10px;padding:16px;background:#eef2f7;text-align:center}
+#result.ok{background:#dcf5e3}#result.dup{background:#fff2cc}#result.bad{background:#fde0e0}
+.f{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:10px}
+.f input{width:100%;font-size:20px;font-weight:600;background:#fff}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:7px;border-bottom:1px solid #e3e8ef;text-align:left}
+.scroll{overflow:auto;max-height:340px}#ask{position:fixed;inset:0;background:rgba(10,20,35,.7);display:flex;align-items:center;justify-content:center;padding:18px;z-index:9}#ask.hide{display:none}#ask .box{max-width:380px;text-align:center}#ask p{text-align:left;line-height:1.5;white-space:pre-line}
+.muted{color:#5a6678;font-size:13px}.hide{display:none}
+@media(max-width:520px){.f{grid-template-columns:1fr}}
+</style></head><body>
+<div id="ask" class="hide" role="dialog" aria-modal="true" aria-labelledby="askT"><div class="box"><h3 id="askT">Allow NFC</h3><p id="askMsg"></p><button id="allow">Allow NFC</button> <button class="alt" id="later">Not now</button></div></div>
+<header>NFC Card Scanner</header>
+<main>
+<div class="box">
+  <label for="file">1. Load the Excel file with the mapped data</label>
+  <input type="file" id="file" accept=".xlsx,.xls,.xlsm,.csv">
+  <div class="row hide" id="cols" style="margin-top:10px">
+    <div><label>Card number column</label><select id="cCard"></select></div>
+    <div><label>Employee ID column</label><select id="cId"></select></div>
+    <div><label>Name column</label><select id="cName"></select></div>
+  </div>
+  <div class="muted" id="info" role="status"></div>
+</div>
+<div class="box">
+  <label for="scan">2. Tap the card (keep the cursor in this box)</label>
+  <input id="scan" autocomplete="off" placeholder="Waiting for card...">
+  <div class="row" style="margin-top:8px"><button class="alt" id="phone">Start phone NFC (Android)</button><span class="muted" id="nfcMsg">USB reader: just tap. No button needed.</span></div>
+  <div id="result" aria-live="assertive"><b id="status">Ready</b>
+    <div class="f"><div><label>Employee ID</label><input id="outId" readonly></div><div><label>Name</label><input id="outName" readonly></div></div>
+  </div>
+  <div id="reg" class="hide" style="margin-top:10px">
+    <label>Card not mapped. Type ID or name, choose the person, then save.</label>
+    <div class="row"><input id="find" list="people" placeholder="ID or name" style="min-width:260px"><datalist id="people"></datalist><button id="save">Save card to this person</button></div>
+  </div>
+</div>
+<div class="box">
+  <div class="row" style="justify-content:space-between"><b>Scan log (<span id="count">0</span>)</b>
+    <span class="row"><button id="dlLog">Download log</button><button class="alt" id="dlMap">Download updated mapping</button><button class="alt" id="clear">Clear log</button></span></div>
+  <div class="scroll"><table><thead><tr><th>Date</th><th>Time</th><th>Employee ID</th><th>Name</th><th>Card number</th><th>Status</th></tr></thead><tbody id="log"></tbody></table></div>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let header=[],rows=[],index=new Map(),lastCard="",last={card:"",t:0},fileName="mapping";
+let log=[];try{log=JSON.parse(localStorage.getItem("nfcLog"))||[]}catch(e){}
+const norm=v=>String(v??"").toUpperCase().replace(/[^0-9A-Z]/g,"").replace(/^0+/,"");
+// Readers differ: the same card can come as HEX or decimal, in either byte order.
+function variants(raw){
+  const k=norm(raw),out=[];if(!k)return out;
+  const rev=h=>(h.length%2?"0"+h:h).match(/../g).reverse().join("");
+  if(/^\d+$/.test(k)){let h=BigInt(k).toString(16).toUpperCase();if(h.length%2)h="0"+h;out.push(h,rev(h));}
+  if(/^[0-9A-F]+$/.test(k)){const h=String(raw).replace(/[^0-9A-Fa-f]/g,"").toUpperCase();
+    for(const x of [h,rev(h)]) out.push(BigInt("0x"+x).toString());
+    out.push(rev(h));}
+  return out.map(norm).filter(x=>x&&x!==k);
+}
+function lookup(raw){
+  const exact=index.get(norm(raw));if(exact)return exact;
+  const hits=new Set();for(const v of variants(raw))for(const r of index.get(v)||[])hits.add(r);
+  return [...hits];
+}
+function reindex(){
+  index=new Map();const c=+$("cCard").value;let n=0,dups=0;
+  for(const r of rows){const k=norm(r[c]);if(!k)continue;n++;if(index.has(k)){dups++;index.get(k).push(r)}else index.set(k,[r]);}
+  $("info").textContent=rows.length+" people loaded, "+n+" with a card number"+(dups?". Warning: "+dups+" repeated card number(s) in the file":"")+".";
+  const i=+$("cId").value,m=+$("cName").value;$("people").replaceChildren(...rows.map(r=>{const o=document.createElement("option");o.value=r[i]+" - "+r[m];return o}));
+}
+$("file").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
+    const all=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true});
+    let h=all.findIndex(r=>r.filter(x=>String(x).trim()).length>=2);
+    if(h<0)throw new Error("No header row found in the first sheet");
+    header=all[h].map((x,i)=>String(x).trim()||"Column "+(i+1));
+    rows=all.slice(h+1).filter(r=>r.some(x=>x!=="")).map(r=>header.map((_,i)=>String(r[i]??"").trim()));
+    fileName=f.name.replace(/\.\w+$/,"");
+    const guess=(res,not=[])=>{for(const re of res){const i=header.findIndex((x,i)=>re.test(x)&&!not.includes(i));if(i>=0)return i}return -1};
+    let c=guess([/uid/i,/card|nfc|rfid|npc/i,/serial/i]);
+    const m=guess([/emp.*name/i,/name/i],[c]);
+    const i=guess([/emp.*(id|code|no)/i,/\bid\b|code/i,/id/i],[c,m]);
+    if(c<0){header.push("Card UID");rows.forEach(r=>r.push(""));c=header.length-1;}
+    for(const [id,sel] of [["cCard",c],["cId",Math.max(i,0)],["cName",Math.max(m,0)]]){
+      $(id).replaceChildren(...header.map((x,k)=>new Option(x,k)));$(id).value=sel;}
+    $("cols").classList.remove("hide");reindex();$("scan").focus();
+  }catch(err){$("info").textContent="Could not read the file: "+err.message}
+};
+["cCard","cId","cName"].forEach(id=>$(id).onchange=reindex);
+function show(cls,text,id="",name=""){$("result").className=cls;$("status").textContent=text;$("outId").value=id;$("outName").value=name;}
+function beep(ok){try{const a=beep.a||(beep.a=new AudioContext()),o=a.createOscillator(),g=a.createGain();o.frequency.value=ok?880:220;g.gain.value=.15;o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+(ok?.15:.5))}catch(e){}}
+function stamp(){const d=new Date(),p=n=>String(n).padStart(2,"0");return[p(d.getDate())+"-"+p(d.getMonth()+1)+"-"+d.getFullYear(),p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds())]}
+function add(card,id,name,status){const[date,time]=stamp();log.push({Date:date,Time:time,"Employee ID":id,Name:name,"Card Number":card,Status:status});persist();render();}
+function persist(){try{localStorage.setItem("nfcLog",JSON.stringify(log))}catch(e){}}
+function render(){$("count").textContent=log.length;$("log").replaceChildren(...log.slice().reverse().map(l=>{const tr=document.createElement("tr");for(const k of ["Date","Time","Employee ID","Name","Card Number","Status"])tr.insertCell().textContent=l[k];return tr}));}
+function scan(raw){
+  const card=String(raw).trim();if(!norm(card))return;
+  if(!rows.length){show("bad","Load the Excel file first");beep(false);return}
+  if(card===last.card&&Date.now()-last.t<3000)return;
+  last={card,t:Date.now()};lastCard=card;$("reg").classList.add("hide");$("find").value="";
+  const hits=lookup(card);
+  if(hits.length!==1){
+    const why=hits.length?"Card matches more than one person":"Unknown card";
+    show("bad",why+": "+card);add(card,"","",why);beep(false);
+    if(!hits.length)$("reg").classList.remove("hide");return;
+  }
+  const id=hits[0][+$("cId").value],name=hits[0][+$("cName").value],today=stamp()[0];
+  const dup=log.some(l=>l.Date===today&&l["Employee ID"]===id&&l.Name===name&&l.Status!=="Repeat");
+  show(dup?"dup":"ok",dup?"Already scanned today":"Card recognised",id,name);add(card,id,name,dup?"Repeat":"OK");beep(!dup);
+}
+$("scan").onkeydown=e=>{if(e.key==="Enter"||(e.key==="Tab"&&e.target.value)){e.preventDefault();scan(e.target.value);e.target.value="";}};
+// Keep reader keystrokes going into the scan box
+document.addEventListener("keydown",e=>{if(e.key.length===1&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))$("scan").focus()});
+const BLOCKED="NFC is blocked for this page.\n1. Tap the icon at the left of the address bar.\n2. Permissions, then NFC: Allow (or Reset permissions).\n3. Reload the page and tap Allow NFC.";
+const LOCAL="This page was opened as a saved file, so the phone may refuse NFC.\nOpen it in Chrome from an https link.";
+let reader=null;
+function ask(msg,retry=true){$("askMsg").textContent=msg;$("allow").classList.toggle("hide",!retry);$("ask").classList.remove("hide")}
+async function startNfc(){
+  if(!("NDEFReader" in window)){$("nfcMsg").textContent="Phone NFC is not available here. Use Chrome on an Android phone, with the page opened from an https link.";$("ask").classList.add("hide");return}
+  if(reader)return;
+  try{const r=new NDEFReader();reader=r;await r.scan(); // this call makes Chrome show its Allow prompt
+    r.onreading=e=>e.serialNumber?scan(e.serialNumber):show("bad","The card gave no number");
+    r.onreadingerror=()=>{show("bad","The phone could not read this card");beep(false)};
+    $("nfcMsg").textContent="Phone NFC is on. Tap a card to the back of the phone.";$("phone").disabled=true;$("ask").classList.add("hide");
+  }catch(err){reader=null;$("nfcMsg").textContent="Could not start NFC: "+err.message;
+    if(err.name==="NotAllowedError")ask(location.protocol==="https:"?BLOCKED:LOCAL);
+    else ask("Could not start NFC. Check that NFC is turned on in the phone settings, then try again.")}
+}
+$("phone").onclick=$("allow").onclick=startNfc;
+$("later").onclick=()=>$("ask").classList.add("hide");
+// On a phone with Web NFC, ask as soon as the page opens
+(async()=>{
+  if(!("NDEFReader" in window))return;
+  let state="prompt";try{state=(await navigator.permissions.query({name:"nfc"})).state}catch(e){}
+  if(state==="granted")startNfc();
+  else if(location.protocol!=="https:")ask(LOCAL);
+  else if(state==="denied")ask(BLOCKED);
+  else ask("Tap Allow NFC, then choose Allow when Chrome asks.");
+})();
+$("save").onclick=()=>{
+  const q=$("find").value.trim().toLowerCase(),i=+$("cId").value,m=+$("cName").value,c=+$("cCard").value;
+  const found=rows.filter(r=>[r[i],r[m],r[i]+" - "+r[m]].some(x=>x.toLowerCase()===q));
+  if(found.length!==1){$("status").textContent=found.length?"Several people match. Pick from the list.":"Person not found. Pick from the list.";return}
+  const p=found[0];
+  if(p[c]&&!confirm(p[m]+" already has card "+p[c]+". Replace it?"))return;
+  p[c]=lastCard;reindex();$("reg").classList.add("hide");show("ok","Card saved. Download the updated mapping to keep it.",p[i],p[m]);
+  add(lastCard,p[i],p[m],"Card registered");
+};
+function download(aoa,name){const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=aoa[0].map(()=>({wch:20}));XLSX.utils.book_append_sheet(wb,ws,"Sheet1");XLSX.writeFile(wb,name);}
+$("dlLog").onclick=()=>{const k=["Date","Time","Employee ID","Name","Card Number","Status"];download([k,...log.map(l=>k.map(x=>l[x]))],"scan_log_"+stamp()[0]+".xlsx")};
+$("dlMap").onclick=()=>{if(!rows.length){$("info").textContent="Load the Excel file first.";return}download([header,...rows],fileName+"_updated.xlsx")};
+$("clear").onclick=()=>{if(confirm("Clear the scan log? Download it first if you need it.")){log=[];persist();render();}};
+render();
+</script></body></html>
