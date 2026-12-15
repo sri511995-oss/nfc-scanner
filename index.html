@@ -1,166 +1,204 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NFC Card Scanner</title>
+<title>Event Desk</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Roboto,Arial,sans-serif;background:#f1f4f8;color:#17202e}
-header{background:#14324f;color:#fff;padding:14px 20px;font-size:20px;font-weight:600}
-main{max-width:920px;margin:auto;padding:14px}
-.box{background:#fff;border:1px solid #dde3ec;border-radius:10px;padding:14px;margin-bottom:12px}
-label{font-size:12px;color:#5a6678;display:block;margin-bottom:3px}
-input,select,button{font:inherit;padding:8px 10px;border:1px solid #bcc6d4;border-radius:7px;max-width:100%}
+*{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Roboto,Arial,sans-serif;background:#0f1b2d;color:#17202e}
+header{background:#14324f;color:#fff;padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+#day{background:#f2c14e;color:#14324f;font-weight:700;border-radius:20px;padding:4px 14px}#net{font-size:13px}
+nav{display:flex;background:#fff;position:sticky;top:0;z-index:3}nav button,nav a{flex:1;border:0;border-bottom:4px solid transparent;border-radius:0;background:#fff;color:#14324f;padding:12px 4px;text-align:center;text-decoration:none;font:600 15px inherit;font-family:inherit}
+nav .on{border-bottom-color:#14589c;background:#e8f0fa}
+main{max-width:960px;margin:auto;padding:12px}.box{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px}
+input,select,button{font:inherit;padding:9px 11px;border:1px solid #bcc6d4;border-radius:8px;max-width:100%}
 button{background:#14589c;color:#fff;border-color:#14589c;cursor:pointer}button.alt{background:#fff;color:#14589c}
-.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
-#scan{width:100%;font-size:22px;text-align:center;border:2px dashed #14589c;padding:12px}
-#result{margin-top:10px;border-radius:10px;padding:16px;background:#eef2f7;text-align:center}
-#result.ok{background:#dcf5e3}#result.dup{background:#fff2cc}#result.bad{background:#fde0e0}
-.f{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:10px}
-.f input{width:100%;font-size:20px;font-weight:600;background:#fff}
-table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:7px;border-bottom:1px solid #e3e8ef;text-align:left}
-.scroll{overflow:auto;max-height:340px}#ask{position:fixed;inset:0;background:rgba(10,20,35,.7);display:flex;align-items:center;justify-content:center;padding:18px;z-index:9}#ask.hide{display:none}#ask .box{max-width:380px;text-align:center}#ask p{text-align:left;line-height:1.5;white-space:pre-line}
-.muted{color:#5a6678;font-size:13px}.hide{display:none}
-@media(max-width:520px){.f{grid-template-columns:1fr}}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.hide{display:none!important}
+#scan{width:100%;font-size:22px;text-align:center;border:3px dashed #14589c;padding:16px}
+#result{border-radius:12px;padding:18px;text-align:center;background:#fff;margin-bottom:12px}
+#result.ok{background:#d6f5df}#result.dup{background:#ffe9a8}#result.bad{background:#ffd6d6}
+#rStatus{font-size:22px;font-weight:700}#rName{font-size:28px;font-weight:700;margin-top:6px}#rInfo{color:#475569}
+#slipBox{margin-top:10px}#slipNo{display:block;font-size:84px;font-weight:800;line-height:1;color:#14324f}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px;border-bottom:1px solid #e3e8ef;text-align:left}
+.scroll{overflow:auto;max-height:360px}.muted{color:#64748b;font-size:13px}
+.gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.gauges .box{text-align:center;margin:0}
+.gauges svg{display:block;margin:6px auto 0;width:100%;max-width:230px}.big{font-size:30px;font-weight:800}
+.bar{height:10px;background:#e3e8ef;border-radius:6px;min-width:80px}.bar i{display:block;height:100%;background:#1f9d55;border-radius:6px}
+.modal{position:fixed;inset:0;background:rgba(10,20,35,.75);display:flex;align-items:center;justify-content:center;padding:14px;z-index:9}
+.modal .box{width:100%;max-width:440px;margin:0}
+button:disabled{opacity:.5;cursor:default}#find{margin-bottom:10px}
 </style></head><body>
-<div id="ask" class="hide" role="dialog" aria-modal="true" aria-labelledby="askT"><div class="box"><h3 id="askT">Allow NFC</h3><p id="askMsg"></p><button id="allow">Allow NFC</button> <button class="alt" id="later">Not now</button></div></div>
-<header>NFC Card Scanner</header>
+<header><b>Event Desk</b><span id="day">Day -</span><span id="net">Not connected</span></header>
+<nav><button data-t="REG" class="on">Registration</button><button data-t="GIFT">Gift</button><button data-t="DASH">Dashboard</button><a href="luckydraw.html">Lucky Draw</a></nav>
+
+<div id="login" class="modal hide"><div class="box"><h3>Connect this device</h3>
+  <p class="muted">Web app link (from Apps Script)</p><input id="api" style="width:100%" placeholder="https://script.google.com/macros/s/.../exec">
+  <p class="muted">PIN</p><input id="pin" type="password" style="width:100%">
+  <p id="loginMsg" style="color:#b00020"></p><button id="connect">Connect</button></div></div>
+
+<div id="mapDlg" class="modal hide"><div class="box"><h3>New card: choose the person</h3>
+  <div class="muted" id="mapCard"></div>
+  <label><input type="checkbox" id="spare"> Spare card (mapping is for today only)</label>
+  <input id="find" style="width:100%;margin-top:8px" placeholder="Search name, ID or department" autocomplete="off">
+  <label class="muted" for="who">Employee name / ID</label><select id="who" style="width:100%;margin-bottom:10px"></select>
+  <button id="mapBtn" disabled>Map card</button> <button class="alt" id="cancel">Cancel</button></div></div>
+
 <main>
-<div class="box">
-  <label for="file">1. Load the Excel file with the mapped data</label>
-  <input type="file" id="file" accept=".xlsx,.xls,.xlsm,.csv">
-  <div class="row hide" id="cols" style="margin-top:10px">
-    <div><label>Card number column</label><select id="cCard"></select></div>
-    <div><label>Employee ID column</label><select id="cId"></select></div>
-    <div><label>Name column</label><select id="cName"></select></div>
-  </div>
-  <div class="muted" id="info" role="status"></div>
-</div>
-<div class="box">
-  <label for="scan">2. Tap the card (keep the cursor in this box)</label>
-  <input id="scan" autocomplete="off" placeholder="Waiting for card...">
-  <div class="row" style="margin-top:8px"><button class="alt" id="phone">Start phone NFC (Android)</button><span class="muted" id="nfcMsg">USB reader: just tap. No button needed.</span></div>
-  <div id="result" aria-live="assertive"><b id="status">Ready</b>
-    <div class="f"><div><label>Employee ID</label><input id="outId" readonly></div><div><label>Name</label><input id="outName" readonly></div></div>
-  </div>
-  <div id="reg" class="hide" style="margin-top:10px">
-    <label>Card not mapped. Type ID or name, choose the person, then save.</label>
-    <div class="row"><input id="find" list="people" placeholder="ID or name" style="min-width:260px"><datalist id="people"></datalist><button id="save">Save card to this person</button></div>
-  </div>
-</div>
-<div class="box">
-  <div class="row" style="justify-content:space-between"><b>Scan log (<span id="count">0</span>)</b>
-    <span class="row"><button id="dlLog">Download log</button><button class="alt" id="dlMap">Download updated mapping</button><button class="alt" id="clear">Clear log</button></span></div>
-  <div class="scroll"><table><thead><tr><th>Date</th><th>Time</th><th>Employee ID</th><th>Name</th><th>Card number</th><th>Status</th></tr></thead><tbody id="log"></tbody></table></div>
-</div>
+<section id="tap">
+  <div class="box"><input id="scan" autocomplete="off" inputmode="none" placeholder="Tap card">
+    <div class="row" style="margin-top:8px"><button class="alt" id="phone">Start phone NFC (Android)</button><span class="muted" id="nfcMsg">USB card reader: just tap.</span></div></div>
+  <div id="result" aria-live="assertive"><div id="rStatus">Ready</div><div id="rName"></div><div id="rInfo"></div>
+    <div id="slipBox" class="hide">LUCKY DRAW SLIP<span id="slipNo"></span></div></div>
+  <div class="box"><b id="listTitle"></b><div class="scroll"><table><thead id="listHead"></thead><tbody id="list"></tbody></table></div></div>
+</section>
+<section id="dash" class="hide">
+  <div class="box row"><b>Show:</b><select id="dDay"><option value="1">Day 1</option><option value="2">Day 2</option></select></div>
+  <div class="gauges" id="gauges"></div>
+  <div class="box" style="margin-top:12px"><b>Department wise</b><div class="scroll"><table><thead><tr><th>Department</th><th>Expected</th><th>Came</th><th>Not came</th><th></th></tr></thead><tbody id="dept"></tbody></table></div></div>
+  <div class="box"><div class="row"><select id="fState"><option value="all">Everyone</option><option value="came">Came</option><option value="not">Not came</option><option value="pending">Gift pending</option></select>
+    <select id="fDept"></select><input id="fText" placeholder="Search"><button id="csv">Download</button><span class="muted" id="fCount"></span></div>
+    <div class="scroll"><table><thead><tr><th>Emp ID</th><th>Name</th><th>Department</th><th>Registered</th><th>Gift</th><th>Slip</th></tr></thead><tbody id="people"></tbody></table></div></div>
+</section>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let header=[],rows=[],index=new Map(),lastCard="",last={card:"",t:0},fileName="mapping";
-let log=[];try{log=JSON.parse(localStorage.getItem("nfcLog"))||[]}catch(e){}
-const norm=v=>String(v??"").toUpperCase().replace(/[^0-9A-Z]/g,"").replace(/^0+/,"");
-// Readers differ: the same card can come as HEX or decimal, in either byte order.
-function variants(raw){
-  const k=norm(raw),out=[];if(!k)return out;
-  const rev=h=>(h.length%2?"0"+h:h).match(/../g).reverse().join("");
-  if(/^\d+$/.test(k)){let h=BigInt(k).toString(16).toUpperCase();if(h.length%2)h="0"+h;out.push(h,rev(h));}
-  if(/^[0-9A-F]+$/.test(k)){const h=String(raw).replace(/[^0-9A-Fa-f]/g,"").toUpperCase();
-    for(const x of [h,rev(h)]) out.push(BigInt("0x"+x).toString());
-    out.push(rev(h));}
-  return out.map(norm).filter(x=>x&&x!==k);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let cfg=store.get("evCfg",{}),db=store.get("evData",null),queue=store.get("evQueue",[]),tab="REG",busy=false,pending="",last={c:"",t:0},online=false;
+const param=new URLSearchParams(location.search).get("api");if(param)cfg.api=param;
+
+/* ---- server ---- */
+async function call(body){
+  const r=await fetch(cfg.api,{method:"POST",body:JSON.stringify({...body,pin:cfg.pin})});
+  const j=await r.json();if(j.error)throw Object.assign(new Error(j.error),{server:true});return j;
 }
-function lookup(raw){
-  const exact=index.get(norm(raw));if(exact)return exact;
-  const hits=new Set();for(const v of variants(raw))for(const r of index.get(v)||[])hits.add(r);
-  return [...hits];
-}
-function reindex(){
-  index=new Map();const c=+$("cCard").value;let n=0,dups=0;
-  for(const r of rows){const k=norm(r[c]);if(!k)continue;n++;if(index.has(k)){dups++;index.get(k).push(r)}else index.set(k,[r]);}
-  $("info").textContent=rows.length+" people loaded, "+n+" with a card number"+(dups?". Warning: "+dups+" repeated card number(s) in the file":"")+".";
-  const i=+$("cId").value,m=+$("cName").value;$("people").replaceChildren(...rows.map(r=>{const o=document.createElement("option");o.value=r[i]+" - "+r[m];return o}));
-}
-$("file").onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;
+async function sync(){
+  if(busy||!cfg.api||!cfg.pin)return;busy=true;
   try{
-    const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
-    const all=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true});
-    let h=all.findIndex(r=>r.filter(x=>String(x).trim()).length>=2);
-    if(h<0)throw new Error("No header row found in the first sheet");
-    header=all[h].map((x,i)=>String(x).trim()||"Column "+(i+1));
-    rows=all.slice(h+1).filter(r=>r.some(x=>x!=="")).map(r=>header.map((_,i)=>String(r[i]??"").trim()));
-    fileName=f.name.replace(/\.\w+$/,"");
-    const guess=(res,not=[])=>{for(const re of res){const i=header.findIndex((x,i)=>re.test(x)&&!not.includes(i));if(i>=0)return i}return -1};
-    let c=guess([/uid/i,/card|nfc|rfid|npc/i,/serial/i]);
-    const m=guess([/emp.*name/i,/name/i],[c]);
-    const i=guess([/emp.*(id|code|no)/i,/\bid\b|code/i,/id/i],[c,m]);
-    if(c<0){header.push("Card UID");rows.forEach(r=>r.push(""));c=header.length-1;}
-    for(const [id,sel] of [["cCard",c],["cId",Math.max(i,0)],["cName",Math.max(m,0)]]){
-      $(id).replaceChildren(...header.map((x,k)=>new Option(x,k)));$(id).value=sel;}
-    $("cols").classList.remove("hide");reindex();$("scan").focus();
-  }catch(err){$("info").textContent="Could not read the file: "+err.message}
-};
-["cCard","cId","cName"].forEach(id=>$(id).onchange=reindex);
-function show(cls,text,id="",name=""){$("result").className=cls;$("status").textContent=text;$("outId").value=id;$("outName").value=name;}
-function beep(ok){try{const a=beep.a||(beep.a=new AudioContext()),o=a.createOscillator(),g=a.createGain();o.frequency.value=ok?880:220;g.gain.value=.15;o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+(ok?.15:.5))}catch(e){}}
-function stamp(){const d=new Date(),p=n=>String(n).padStart(2,"0");return[p(d.getDate())+"-"+p(d.getMonth()+1)+"-"+d.getFullYear(),p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds())]}
-function add(card,id,name,status){const[date,time]=stamp();log.push({Date:date,Time:time,"Employee ID":id,Name:name,"Card Number":card,Status:status});persist();render();}
-function persist(){try{localStorage.setItem("nfcLog",JSON.stringify(log))}catch(e){}}
-function render(){$("count").textContent=log.length;$("log").replaceChildren(...log.slice().reverse().map(l=>{const tr=document.createElement("tr");for(const k of ["Date","Time","Employee ID","Name","Card Number","Status"])tr.insertCell().textContent=l[k];return tr}));}
-function scan(raw){
-  const card=String(raw).trim();if(!norm(card))return;
-  if(!rows.length){show("bad","Load the Excel file first");beep(false);return}
-  if(card===last.card&&Date.now()-last.t<3000)return;
-  last={card,t:Date.now()};lastCard=card;$("reg").classList.add("hide");$("find").value="";
-  const hits=lookup(card);
-  if(hits.length!==1){
-    const why=hits.length?"Card matches more than one person":"Unknown card";
-    show("bad",why+": "+card);add(card,"","",why);beep(false);
-    if(!hits.length)$("reg").classList.remove("hide");return;
-  }
-  const id=hits[0][+$("cId").value],name=hits[0][+$("cName").value],today=stamp()[0];
-  const dup=log.some(l=>l.Date===today&&l["Employee ID"]===id&&l.Name===name&&l.Status!=="Repeat");
-  show(dup?"dup":"ok",dup?"Already scanned today":"Card recognised",id,name);add(card,id,name,dup?"Repeat":"OK");beep(!dup);
+    while(queue.length){const op=queue[0],res=await call(op);queue.shift();store.set("evQueue",queue);
+      if(res.rejected)show("bad",res.rejected,person(op.day,op.id));}
+    const fresh=await call({action:"load"});db=fresh;queue.forEach(apply);store.set("evData",db);online=true;render();
+  }catch(e){online=false;if(e.server){$("loginMsg").textContent=e.message;$("login").classList.remove("hide")}}
+  busy=false;net();if(online&&queue.length)sync();
 }
-$("scan").onkeydown=e=>{if(e.key==="Enter"||(e.key==="Tab"&&e.target.value)){e.preventDefault();scan(e.target.value);e.target.value="";}};
-// Keep reader keystrokes going into the scan box
-document.addEventListener("keydown",e=>{if(e.key.length===1&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))$("scan").focus()});
-const BLOCKED="NFC is blocked for this page.\n1. Tap the icon at the left of the address bar.\n2. Permissions, then NFC: Allow (or Reset permissions).\n3. Reload the page and tap Allow NFC.";
-const LOCAL="This page was opened as a saved file, so the phone may refuse NFC.\nOpen it in Chrome from an https link.";
-let reader=null;
-function ask(msg,retry=true){$("askMsg").textContent=msg;$("allow").classList.toggle("hide",!retry);$("ask").classList.remove("hide")}
-async function startNfc(){
-  if(!("NDEFReader" in window)){$("nfcMsg").textContent="Phone NFC is not available here. Use Chrome on an Android phone, with the page opened from an https link.";$("ask").classList.add("hide");return}
-  if(reader)return;
-  try{const r=new NDEFReader();reader=r;await r.scan(); // this call makes Chrome show its Allow prompt
-    r.onreading=e=>e.serialNumber?scan(e.serialNumber):show("bad","The card gave no number");
-    r.onreadingerror=()=>{show("bad","The phone could not read this card");beep(false)};
-    $("nfcMsg").textContent="Phone NFC is on. Tap a card to the back of the phone.";$("phone").disabled=true;$("ask").classList.add("hide");
-  }catch(err){reader=null;$("nfcMsg").textContent="Could not start NFC: "+err.message;
-    if(err.name==="NotAllowedError")ask(location.protocol==="https:"?BLOCKED:LOCAL);
-    else ask("Could not start NFC. Check that NFC is turned on in the phone settings, then try again.")}
+function send(op){queue.push(op);store.set("evQueue",queue);apply(op);store.set("evData",db);render();net();sync()}
+function apply(op){
+  if(op.action==="punch"&&!punch(op.day,op.id,op.type))db.punches.push([op.time,op.day,op.type,op.id,"",op.card]);
+  if(op.action==="map")db.maps.push([op.spare?op.day:"",op.card,op.id,op.spare?"Yes":""]);
 }
-$("phone").onclick=$("allow").onclick=startNfc;
-$("later").onclick=()=>$("ask").classList.add("hide");
-// On a phone with Web NFC, ask as soon as the page opens
-(async()=>{
-  if(!("NDEFReader" in window))return;
-  let state="prompt";try{state=(await navigator.permissions.query({name:"nfc"})).state}catch(e){}
-  if(state==="granted")startNfc();
-  else if(location.protocol!=="https:")ask(LOCAL);
-  else if(state==="denied")ask(BLOCKED);
-  else ask("Tap Allow NFC, then choose Allow when Chrome asks.");
-})();
-$("save").onclick=()=>{
-  const q=$("find").value.trim().toLowerCase(),i=+$("cId").value,m=+$("cName").value,c=+$("cCard").value;
-  const found=rows.filter(r=>[r[i],r[m],r[i]+" - "+r[m]].some(x=>x.toLowerCase()===q));
-  if(found.length!==1){$("status").textContent=found.length?"Several people match. Pick from the list.":"Person not found. Pick from the list.";return}
-  const p=found[0];
-  if(p[c]&&!confirm(p[m]+" already has card "+p[c]+". Replace it?"))return;
-  p[c]=lastCard;reindex();$("reg").classList.add("hide");show("ok","Card saved. Download the updated mapping to keep it.",p[i],p[m]);
-  add(lastCard,p[i],p[m],"Card registered");
+function net(){$("net").textContent=(online?"● Live":"● Offline")+(queue.length?" · "+queue.length+" waiting to save":"")}
+
+/* ---- data ---- */
+const P=r=>r&&{day:r[0],id:r[1],name:r[2],desig:r[3],dept:r[4],zone:r[5],card:r[6],slip:r[7]};
+const people=d=>db.people.filter(r=>r[0]===String(d)).map(P);
+const person=(d,id)=>P(db.people.find(r=>r[0]===String(d)&&r[1]===id));
+const punch=(d,id,type)=>db.punches.find(r=>r[1]===String(d)&&r[3]===id&&r[2]===type);
+// The same card can be read as HEX or decimal, in either byte order.
+const norm=v=>String(v??"").toUpperCase().replace(/[^0-9A-Z]/g,"").replace(/^0+/,"");
+function forms(raw){
+  const k=norm(raw),out=new Set([k]);if(!k)return out;
+  const rev=h=>(h.length%2?"0"+h:h).match(/../g).reverse().join("");
+  const h=String(raw).toUpperCase().replace(/[^0-9A-F]/g,"");
+  if(/^\d+$/.test(String(raw).trim())){const x=BigInt(k).toString(16).toUpperCase(),y=x.length%2?"0"+x:x;out.add(norm(y));out.add(norm(rev(y)))}
+  else if(h){out.add(norm(BigInt("0x"+h).toString()));out.add(norm(BigInt("0x"+rev(h)).toString()));out.add(norm(rev(h)))}
+  return out;
+}
+function byCard(day,card){
+  const f=forms(card),same=c=>c&&f.has(norm(c));
+  for(let i=db.maps.length-1;i>=0;i--){const m=db.maps[i];if((m[0]===""||m[0]===day)&&same(m[1])){const p=person(day,m[2]);if(p)return p}}
+  const exact=people(day).filter(p=>norm(p.card)===norm(card));
+  return exact[0]||people(day).find(p=>same(p.card));
+}
+
+/* ---- tapping ---- */
+function show(cls,status,p,slip){
+  $("result").className=cls;$("rStatus").textContent=status;$("rName").textContent=p?p.name:"";
+  $("rInfo").textContent=p?[p.id,p.desig,p.dept].filter(Boolean).join(" · "):"";
+  $("slipBox").classList.toggle("hide",!slip);$("slipNo").textContent=slip||"";
+  beep(cls==="ok");
+}
+let audio;function beep(ok){try{audio=audio||new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=ok?880:220;g.gain.value=.2;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+(ok?.15:.6))}catch(e){}}
+function stamp(){const d=new Date(),p=n=>String(n).padStart(2,"0");return p(d.getDate())+"-"+p(d.getMonth()+1)+"-"+d.getFullYear()+" "+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds())}
+function tapped(raw){
+  const card=String(raw).trim();if(!norm(card)||tab==="DASH"||!$("mapDlg").classList.contains("hide"))return;
+  if(!db){show("bad","Connect this device first");return}
+  if(card===last.c&&Date.now()-last.t<2500)return;last={c:card,t:Date.now()};
+  const day=db.day,p=byCard(day,card);
+  if(p)return mark(p,card);
+  const other=byCard(day==="1"?"2":"1",card),spare=db.spares.some(s=>forms(card).has(norm(s)));
+  if(other&&!spare&&other.id&&!person(day,other.id))return show("bad","Not on the Day "+day+" list",other);
+  if(tab==="GIFT")return show("bad","Card not registered today. No gift.");
+  pending=card;show("bad","New card: choose the person");$("mapCard").textContent="Card "+card;$("spare").checked=spare;$("find").value="";$("who").value="";
+  $("mapDlg").classList.remove("hide");picks();$("find").focus();
+}
+function mark(p,card){
+  const day=db.day,old=punch(day,p.id,tab);
+  if(old)return show("dup","Already tapped at "+old[0].slice(11),p,tab==="REG"&&p.slip);
+  if(tab==="GIFT"&&!punch(day,p.id,"REG"))return show("bad","Not registered today. No gift.",p);
+  show("ok",tab==="REG"?"Registered: give wrist band and slip":"Give the gift",p,tab==="REG"&&p.slip);
+  if(tab==="REG"&&!p.slip)$("rStatus").textContent="Registered. No slip printed for this person.";
+  send({action:"punch",type:tab,day,id:p.id,card,time:stamp()});
+}
+function picks(){
+  const q=$("find").value.trim().toLowerCase(),day=db.day;
+  const list=people(day).filter(p=>!punch(day,p.id,"REG")&&(p.id+" "+p.name+" "+p.dept).toLowerCase().includes(q)).sort((x,y)=>x.name.localeCompare(y.name));
+  const keep=$("who").value;
+  $("who").replaceChildren(new Option(list.length?"Select employee ("+list.length+")":"No unregistered person matches",""),...list.map(p=>new Option(p.name+" · "+p.id+" · "+p.dept,p.id)));
+  $("who").value=list.some(p=>p.id===keep)?keep:(q&&list.length===1?list[0].id:"");$("mapBtn").disabled=!$("who").value;
+}
+$("who").onchange=()=>$("mapBtn").disabled=!$("who").value;
+$("mapBtn").onclick=()=>{
+  const day=db.day,p=person(day,$("who").value);if(!p)return;
+  if(!confirm("Give this card to "+p.name+" ("+p.id+")?"))return;
+  $("mapDlg").classList.add("hide");send({action:"map",day,id:p.id,card:pending,spare:$("spare").checked});mark(p,pending);$("scan").focus();
 };
-function download(aoa,name){const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=aoa[0].map(()=>({wch:20}));XLSX.utils.book_append_sheet(wb,ws,"Sheet1");XLSX.writeFile(wb,name);}
-$("dlLog").onclick=()=>{const k=["Date","Time","Employee ID","Name","Card Number","Status"];download([k,...log.map(l=>k.map(x=>l[x]))],"scan_log_"+stamp()[0]+".xlsx")};
-$("dlMap").onclick=()=>{if(!rows.length){$("info").textContent="Load the Excel file first.";return}download([header,...rows],fileName+"_updated.xlsx")};
-$("clear").onclick=()=>{if(confirm("Clear the scan log? Download it first if you need it.")){log=[];persist();render();}};
-render();
+$("find").oninput=picks;$("cancel").onclick=()=>{$("mapDlg").classList.add("hide");last.c=""};
+$("scan").onkeydown=e=>{if(e.key==="Enter"||(e.key==="Tab"&&e.target.value)){e.preventDefault();tapped(e.target.value);e.target.value=""}};
+document.addEventListener("keydown",e=>{if(tab!=="DASH"&&e.key.length===1&&!/INPUT|SELECT/.test(document.activeElement.tagName))$("scan").focus()});
+$("phone").onclick=async()=>{
+  if(!("NDEFReader" in window)){$("nfcMsg").textContent="This phone or browser cannot read NFC. Use a USB card reader.";return}
+  try{const r=new NDEFReader();await r.scan();r.onreading=e=>e.serialNumber&&tapped(e.serialNumber);
+    r.onreadingerror=()=>show("bad","Could not read this card. Try again.");$("nfcMsg").textContent="Phone NFC is on.";$("phone").disabled=true}
+  catch(err){$("nfcMsg").textContent="NFC did not start: "+err.message+". Allow NFC in the site settings."}
+};
+
+/* ---- screens ---- */
+function rowsInto(el,data){el.replaceChildren(...data.map(r=>{const tr=document.createElement("tr");r.forEach(v=>{const td=tr.insertCell();if(v instanceof Node)td.append(v);else td.textContent=v});return tr}))}
+function render(){
+  if(!db)return;$("day").textContent="Day "+db.day;
+  if(tab==="DASH")return dashboard();
+  const day=db.day,done=db.punches.filter(r=>r[1]===day&&r[2]==="REG").map(r=>[r,person(day,r[3])]).filter(x=>x[1]).reverse();
+  const given=done.filter(x=>punch(day,x[1].id,"GIFT")).length;
+  $("listTitle").textContent=tab==="REG"?"Registered today: "+done.length+" of "+people(day).length:"Gifts given: "+given+" of "+done.length+" registered";
+  $("listHead").innerHTML="<tr><th>"+(tab==="REG"?"Time":"Gift")+"</th><th>Emp ID</th><th>Name</th><th>Department</th></tr>";
+  rowsInto($("list"),done.map(([r,p])=>{const g=punch(day,p.id,"GIFT");return[tab==="REG"?r[0].slice(11):g?"✔ "+g[0].slice(11):"Pending",p.id,p.name,p.dept]}));
+}
+function gauge(title,n,total){
+  const pc=total?Math.round(n/total*100):0;
+  const ang=Math.PI*(pc/100),nx=100-62*Math.cos(ang),ny=100-62*Math.sin(ang);
+  return `<div class="box"><b>${title}</b><svg viewBox="0 0 200 118" role="img" aria-label="${title} ${pc} percent"><path d="M20 100A80 80 0 0 1 180 100" fill="none" stroke="#e3e8ef" stroke-width="20"/><path d="M20 100A80 80 0 0 1 180 100" fill="none" stroke="${pc>=75?"#1f9d55":pc>=40?"#e0a100":"#d64545"}" stroke-width="20" pathLength="100" stroke-dasharray="${pc} 100"/><line x1="100" y1="100" x2="${nx}" y2="${ny}" stroke="#14324f" stroke-width="4" stroke-linecap="round"/><circle cx="100" cy="100" r="7" fill="#14324f"/></svg><div class="big">${n} / ${total}</div><div class="muted">${pc}% · ${total-n} remaining</div></div>`;
+}
+function dashboard(){
+  const d=$("dDay").value,all=people(d),came=all.filter(p=>punch(d,p.id,"REG")),gift=came.filter(p=>punch(d,p.id,"GIFT"));
+  const both=people(1).filter(p=>person(2,p.id)),bothCame=both.filter(p=>punch(1,p.id,"REG")&&punch(2,p.id,"REG"));
+  $("gauges").innerHTML=gauge("Came on Day "+d,came.length,all.length)+gauge("Gifts given (of came)",gift.length,came.length)+gauge("Both-day people who came both days",bothCame.length,both.length);
+  const m={};all.forEach(p=>{const x=m[p.dept]||(m[p.dept]=[0,0]);x[0]++;if(punch(d,p.id,"REG"))x[1]++});
+  rowsInto($("dept"),Object.keys(m).sort().map(k=>{const[t,c]=m[k],bar=document.createElement("div");bar.className="bar";bar.innerHTML=`<i style="width:${c/t*100}%"></i>`;return[k||"-",t,c,t-c,bar]}));
+  const sel=$("fDept").value;$("fDept").replaceChildren(new Option("All departments",""),...Object.keys(m).sort().map(k=>new Option(k,k)));$("fDept").value=m[sel]?sel:"";
+  const list=filtered();$("fCount").textContent=list.length+" people";rowsInto($("people"),list);
+}
+function filtered(){
+  const d=$("dDay").value,s=$("fState").value,dep=$("fDept").value,q=$("fText").value.toLowerCase();
+  return people(d).filter(p=>{const r=punch(d,p.id,"REG"),g=punch(d,p.id,"GIFT");
+    return(s==="all"||(s==="came"&&r)||(s==="not"&&!r)||(s==="pending"&&r&&!g))&&(!dep||p.dept===dep)&&(p.id+" "+p.name).toLowerCase().includes(q)})
+    .map(p=>{const r=punch(d,p.id,"REG"),g=punch(d,p.id,"GIFT");return[p.id,p.name,p.dept,r?r[0].slice(11):"Not came",g?g[0].slice(11):"-",p.slip]});
+}
+["dDay","fState","fDept"].forEach(i=>$(i).onchange=dashboard);$("fText").oninput=dashboard;
+$("csv").onclick=()=>{const c=v=>'"'+String(v??"").replace(/"/g,'""').replace(/^([=+\-@])(?=.)/,"'$1")+'"';
+  const t=[["Emp ID","Name","Department","Registered","Gift","Slip"],...filtered()].map(r=>r.map(c).join(",")).join("\r\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+t],{type:"text/csv"}));a.download="Day"+$("dDay").value+"_"+$("fState").value+".csv";a.click()};
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+  $("tap").classList.toggle("hide",tab==="DASH");$("dash").classList.toggle("hide",tab!=="DASH");
+  if(db&&tab==="DASH")$("dDay").value=db.day;show("","Ready");render();if(tab!=="DASH")$("scan").focus()});
+$("connect").onclick=async()=>{cfg={api:$("api").value.trim(),pin:$("pin").value.trim()};$("loginMsg").textContent="Connecting...";
+  try{db=await call({action:"load"});store.set("evCfg",cfg);store.set("evData",db);online=true;$("login").classList.add("hide");render();net();$("scan").focus()}
+  catch(e){$("loginMsg").textContent=e.server?e.message:"Could not reach that link. Check the link and the internet."}};
+if(!cfg.api||!cfg.pin){$("api").value=cfg.api||"";$("login").classList.remove("hide")}
+render();net();sync();setInterval(sync,10000);
 </script></body></html>
