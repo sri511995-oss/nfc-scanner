@@ -131,6 +131,8 @@ function mark(p,card){
   const day=db.day,old=punch(day,p.id,tab);
   if(old)return show("dup","Already tapped at "+old[0].slice(11),p,tab==="REG"&&p.slip);
   if(tab==="GIFT"&&!punch(day,p.id,"REG"))return show("bad","Not registered today. No gift.",p);
+  const g1=tab==="GIFT"&&day!=="1"&&punch("1",p.id,"GIFT");
+  if(g1)return show("dup","Day 1 gift already given ("+g1[0].slice(0,16)+"). No gift today.",p);
   show("ok",tab==="REG"?"Registered: give wrist band and slip":"Give the gift",p,tab==="REG"&&p.slip);
   if(tab==="REG"&&!p.slip)$("rStatus").textContent="Registered. No slip printed for this person.";
   send({action:"punch",type:tab,day,id:p.id,card,time:stamp()});
@@ -167,7 +169,7 @@ function render(){
   const given=done.filter(x=>punch(day,x[1].id,"GIFT")).length;
   $("listTitle").textContent=tab==="REG"?"Registered today: "+done.length+" of "+people(day).length:"Gifts given: "+given+" of "+done.length+" registered";
   $("listHead").innerHTML="<tr><th>"+(tab==="REG"?"Time":"Gift")+"</th><th>Emp ID</th><th>Name</th><th>Department</th></tr>";
-  rowsInto($("list"),done.map(([r,p])=>{const g=punch(day,p.id,"GIFT");return[tab==="REG"?r[0].slice(11):g?"✔ "+g[0].slice(11):"Pending",p.id,p.name,p.dept]}));
+  rowsInto($("list"),done.map(([r,p])=>{const g=punch(day,p.id,"GIFT");return[tab==="REG"?r[0].slice(11):g?"✔ "+g[0].slice(11):(tab==="GIFT"&&day!=="1"&&punch("1",p.id,"GIFT"))?"Day 1 gift given":"Pending",p.id,p.name,p.dept]}));
 }
 function gauge(title,n,total){
   const pc=total?Math.round(n/total*100):0;
