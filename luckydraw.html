@@ -194,7 +194,7 @@ input,select{font:inherit;color:inherit}
 <section class="app" id="app">
  <header class="top">
   <div class="brand"><svg viewBox="0 0 64 64"><path fill="url(#lg)" d="M32 3l8.3 17.6 19.2 2.5-14.1 13.3 3.6 19.1L32 46.3 15 55.5l3.6-19.1L4.5 23.1l19.2-2.5z"/></svg><span class="gold" id="brandT">Lucky Draw</span></div>
-  <div class="tabs"><span id="ind"></span><button class="tab active" data-t="find">Find Winner</button><button class="tab" data-t="rand">Random Draw</button></div>
+  <div class="tabs"><span id="ind"></span><button class="tab active" data-t="find">Find Winner</button><button class="tab" data-t="award">Award Winners</button></div>
   <div class="tools">
    <button class="ib" id="allBtn">Show all winners</button>
    <button class="ib" id="winBtn">🏆 Winners <span id="winN">0</span></button>
@@ -205,22 +205,12 @@ input,select{font:inherit;color:inherit}
  </header>
  <div class="main">
   <div class="view active" id="vFind">
-   <h2 class="hero">Find the <span class="gold">Winner</span></h2>
-   <p class="lead">Enter the slip number &mdash; or the Employee ID</p>
+   <h2 class="hero" id="heroT">Find the <span class="gold">Winner</span></h2>
+   <p class="lead" id="leadT">Enter the slip number &mdash; or the Employee ID</p>
    <div class="sbox" id="sbox"><input id="q" autocomplete="off" spellcheck="false" placeholder="• • • • •"><button class="go" id="goBtn" title="Reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
    <div id="msg"></div>
    <div id="picker"></div>
    <div class="foot" id="foot1"></div>
-  </div>
-  <div class="view" id="vRand">
-   <div class="idle" id="idle">
-    <h2 class="hero">Random <span class="gold">Draw</span></h2>
-    <p class="lead">Every employee has an equal chance &middot; no repeats</p>
-    <button class="big" id="drawBtn">DRAW</button>
-    <div class="counts"><div class="cnt"><b id="cRem">0</b><span>Remaining</span></div><div class="cnt"><b id="cWin">0</b><span>Winners</span></div><div class="cnt"><b id="cTot">0</b><span>Total</span></div></div>
-   </div>
-   <div class="reel" id="reel"><div class="lab">Drawing the winner</div><div class="tiles" id="tiles"></div><div class="rname" id="rname">&nbsp;</div></div>
-   <div class="foot">Press SPACE or ENTER to draw</div>
   </div>
  </div>
 </section>
@@ -231,7 +221,7 @@ input,select{font:inherit;color:inherit}
 <div class="stage" id="stage">
  
  <div class="card">
-  <div class="badge el gold">&#9733; Lucky Draw Winner &#9733;</div>
+  <div class="badge el gold" id="badgeT">&#9733; Lucky Draw Winner &#9733;</div>
   <div class="body">
    <div class="photo el"><div class="ring"></div><div class="in"><img id="wImg" alt=""><div class="ini gold" id="wIni"></div></div></div>
    <div class="info">
@@ -253,7 +243,7 @@ input,select{font:inherit;color:inherit}
 'use strict';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const S={emps:[],byId:new Map(),map:{id:-1,name:-1,desig:-1,zone:-1,ward:-1},drawn:[],absent:new Set(),mode:'find',busy:false,overlay:false,started:false,muted:false,photoMap:new Map(),photoMap2:new Map(),urls:new Map(),excels:[],wb:null,data:[],headers:[],excelName:'',pick:null,ovMode:'find',cur:null};
+const S={awards:[],awById:new Map(),awShown:[],emps:[],byId:new Map(),map:{id:-1,name:-1,desig:-1,zone:-1,ward:-1},drawn:[],absent:new Set(),mode:'find',busy:false,overlay:false,started:false,muted:false,photoMap:new Map(),photoMap2:new Map(),urls:new Map(),excels:[],wb:null,data:[],headers:[],excelName:'',pick:null,ovMode:'find',cur:null};
 try{S.muted=localStorage.getItem('ld_muted')==='1'}catch(e){}
 
 /* ---------- helpers ---------- */
@@ -310,6 +300,8 @@ async function onFolder(files){
  stat()}
 let CFG={};try{CFG=JSON.parse(localStorage.getItem('evCfg'))||{}}catch(e){}
 async function call(body){const r=await fetch(CFG.api,{method:'POST',body:JSON.stringify({...body,pin:CFG.pin})});const j=await r.json();if(j.error)throw new Error(j.error);return j}
+const LIM=20;
+function foot(){$('#foot1').textContent=S.mode==='award'?`Day ${S.day} · ${S.awards.length} award winners · ${S.awShown.length} shown`:`Day ${S.day} · ${S.emps.length} registered · ${S.drawn.length} of ${LIM} winners`}
 function stat(){$('#stat').textContent=S.emps.length?`Day ${S.day}: ${S.emps.length} registered people · ${S.emps.filter(e=>photoFor(e.id)).length} photos matched`:`Day ${S.day||'-'}: nobody is registered yet`;$('#startBtn').disabled=!S.emps.length}
 let loading=null;
 function load(){return loading||(loading=fetchData().finally(()=>loading=null))}
@@ -321,12 +313,15 @@ async function fetchData(){
   S.emps=d.people.filter(r=>r[0]===d.day&&reg.has(r[1])).map(r=>({id:r[1],name:r[2],desig:r[3],ward:r[4],zone:r[5],slip:r[7],key:r[1]+'|'+reg.get(r[1])}));
   S.byId=new Map(S.emps.map(e=>[e.id,e]));
   S.drawn=d.winners.filter(r=>r[0]===d.day&&S.byId.has(r[1])).map(r=>({id:r[1],t:r[4]}));
-  stat();if(S.started){counts();renderDrawer();$('#foot1').textContent=`Day ${S.day} · ${S.emps.length} registered · ${S.drawn.length} of 10 winners`}
+  S.awards=(d.awards||[]).filter(r=>r[0]===d.day).map(r=>({id:r[1],name:r[2],desig:r[3],ward:r[4],zone:r[5],key:r[1]}));
+  S.awById=new Map(S.awards.map(e=>[e.id,e]));
+  S.awShown=(d.awardShown||[]).filter(r=>r[0]===d.day&&S.awById.has(r[1])).map(r=>({id:r[1],t:r[3]}));
+  stat();if(S.started){counts();renderDrawer();foot()}
  }catch(e){$('#stat').textContent='Could not load: '+e.message;if(S.started)toast('Could not reach the event sheet')}}
 async function server(body){
  const op={...body,day:S.day};
  try{const j=await call(op);if(j.rejected){toast(j.rejected);return false}return true}
- catch(e){if(op.action!=='win'){toast('Not saved. Check the internet and try again.');return false}
+ catch(e){if(op.action!=='win'&&op.action!=='awin'){toast('Not saved. Check the internet and try again.');return false}
   setPend([...pend(),op]);toast('No internet: winner will be saved when it returns');return true}}
 const pend=()=>{try{return JSON.parse(localStorage.getItem('ldPend'))||[]}catch(e){return[]}};
 const setPend=v=>{try{localStorage.setItem('ldPend',JSON.stringify(v))}catch(e){}};
@@ -339,7 +334,8 @@ load();setInterval(()=>{if(!S.busy&&!S.overlay)load()},15000);
 
 /* ---------- tabs ---------- */
 function moveInd(){const b=$('.tab.active'),i=$('#ind');if(!b)return;i.style.width=b.offsetWidth+'px';i.style.transform=`translateX(${b.offsetLeft}px)`}
-function setTab(t){if(S.busy||S.overlay)return;S.mode=t;$$('.tab').forEach(b=>b.classList.toggle('active',b.dataset.t===t));$('#vFind').classList.toggle('active',t==='find');$('#vRand').classList.toggle('active',t==='rand');moveInd();if(t==='find')setTimeout(()=>$('#q').focus(),350);else closeDrawerSoon()}
+function setTab(t){if(S.busy||S.overlay)return;S.mode=t;$$('.tab').forEach(b=>b.classList.toggle('active',b.dataset.t===t));$('#vFind').classList.add('active');moveInd();modeUI();clearPicker();q.value='';setTimeout(()=>$('#q').focus(),350)}
+function modeUI(){const aw=S.mode==='award';$('#heroT').innerHTML=aw?'Award <span class="gold">Winners</span>':'Find the <span class="gold">Winner</span>';$('#leadT').innerHTML=aw?'Enter the Employee ID &mdash; or the name':'Enter the slip number &mdash; or the Employee ID';$('#badgeT').innerHTML=aw?'&#9733; Award Winner &#9733;':'&#9733; Lucky Draw Winner &#9733;';$('#drawer h3').textContent=aw?'Award Winners':'Winners';$('#allBtn').textContent=aw?'Show all award winners':'Show all winners';counts();renderDrawer();foot()}
 $$('.tab').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
 setTimeout(moveInd,50);
 function closeDrawerSoon(){}
@@ -348,95 +344,79 @@ function closeDrawerSoon(){}
 const q=$('#q');
 function msg(t){const m=$('#msg');m.textContent=t;m.classList.add('on');clearTimeout(msg.t);msg.t=setTimeout(()=>m.classList.remove('on'),3200)}
 function shake(){const b=$('#sbox');b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake')}
-async function search(){const v=q.value.replace(/\s+/g,'').toUpperCase();if(!v)return;
+async function searchAward(){const raw=q.value.trim().toUpperCase(),v=raw.replace(/\s+/g,'');if(!v)return;
+ const find=()=>{let m=S.awards.filter(e=>e.id===v);if(m.length)return m;if(v.length>=4&&/\d/.test(v)){m=S.awards.filter(e=>e.id.endsWith(v));if(m.length)return m}
+  return raw.length>=3?S.awards.filter(e=>(e.name||'').toUpperCase().includes(raw)):[]};
+ if(v.length<3){msg('Enter the Employee ID or at least 3 letters of the name');shake();return}
+ let m=find();if(!m.length){await load();m=find()}
+ if(!m.length){msg(raw+' is not in the award winners list');shake();return}
+ if(m.length===1){showWinner(m[0],'award');return}
+ showPicker(m)}
+async function search(){if(S.mode==='award')return searchAward();const v=q.value.replace(/\s+/g,'').toUpperCase();if(!v)return;
  const isSlip=/^\d{1,3}$/.test(v);if(!isSlip&&v.length<4){msg('Enter a slip number or at least 4 characters of the ID');shake();return}
  const find=()=>{if(isSlip)return S.emps.filter(e=>e.slip&&+e.slip===+v);let m=S.emps.filter(e=>e.id===v);return m.length?m:S.emps.filter(e=>e.id.endsWith(v))};
  let m=find();if(!m.length){await load();m=find()}
  if(!m.length){msg((isSlip?'Slip ':'')+v+' is not among registered people');shake();return}
  if(m.length===1){showWinner(m[0],'find');return}
  showPicker(m)}
-function showPicker(m){S.pick={list:m,idx:0};const p=$('#picker');p.innerHTML='';m.slice(0,6).forEach((e,i)=>{const b=document.createElement('button');b.className='pk'+(i?'':' sel');b.style.animationDelay=i*70+'ms';const f=photoFor(e.id);b.innerHTML=`<span class="av">${f?`<img src="${urlOf(f)}">`:initials(e.name)}</span><span class="nm">${esc(e.name||'—')}</span><span class="idd">${esc(e.id)}</span>`;b.onclick=()=>{clearPicker();showWinner(e,'find')};p.appendChild(b)});msg(m.length+' employees match — choose one')}
+function showPicker(m){S.pick={list:m,idx:0};const p=$('#picker');p.innerHTML='';m.slice(0,6).forEach((e,i)=>{const b=document.createElement('button');b.className='pk'+(i?'':' sel');b.style.animationDelay=i*70+'ms';const f=photoFor(e.id);b.innerHTML=`<span class="av">${f?`<img src="${urlOf(f)}">`:initials(e.name)}</span><span class="nm">${esc(e.name||'—')}</span><span class="idd">${esc(e.id)}</span>`;b.onclick=()=>{clearPicker();showWinner(e,S.mode==='award'?'award':'find')};p.appendChild(b)});msg(m.length+' employees match — choose one')}
 function clearPicker(){S.pick=null;$('#picker').innerHTML=''}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 q.addEventListener('input',()=>{if(S.pick)clearPicker()});
 q.addEventListener('keydown',e=>{
  if(S.pick&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const n=Math.min(S.pick.list.length,6);S.pick.idx=(S.pick.idx+(e.key==='ArrowDown'?1:n-1))%n;$$('.pk').forEach((b,i)=>b.classList.toggle('sel',i===S.pick.idx));return}
- if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(S.pick){const x=S.pick.list[S.pick.idx];clearPicker();showWinner(x,'find')}else search()}});
-$('#goBtn').onclick=()=>{if(S.pick){const x=S.pick.list[S.pick.idx];clearPicker();showWinner(x,'find')}else search()};
+ if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(S.pick){const x=S.pick.list[S.pick.idx];clearPicker();showWinner(x,S.mode==='award'?'award':'find')}else search()}});
+$('#goBtn').onclick=()=>{if(S.pick){const x=S.pick.list[S.pick.idx];clearPicker();showWinner(x,S.mode==='award'?'award':'find')}else search()};
 
 /* ---------- winner overlay ---------- */
 let mvT=0;
 $('#stage').addEventListener('mousemove',()=>{const s=$('#stage');s.classList.add('mv');clearTimeout(mvT);mvT=setTimeout(()=>s.classList.remove('mv'),2800)});
 async function showWinner(e,mode){if(S.overlay||S.saving)return;
- if(!S.drawn.some(x=>x.id===e.id)){if(S.drawn.length>=10){toast('10 winners already picked for Day '+S.day);S.busy=false;resetReel();return}
+ if(mode==='award'){if(!S.awShown.some(x=>x.id===e.id)){S.saving=true;const ok=await server({action:'awin',id:e.id});S.saving=false;if(!ok)return;S.awShown.push({id:e.id,t:Date.now()});counts();renderDrawer();foot()}}
+ else if(!S.drawn.some(x=>x.id===e.id)){if(S.drawn.length>=LIM){toast(LIM+' winners already picked for Day '+S.day);S.busy=false;return}
   S.saving=true;const ok=await server({action:'win',id:e.id,method:mode==='rand'?'Random':'Slip'});S.saving=false;
   if(!ok){S.busy=false;resetReel();return}
-  S.drawn.push({id:e.id,t:Date.now()});counts();renderDrawer()}
+  S.drawn.push({id:e.id,t:Date.now()});counts();renderDrawer();foot()}
  S.overlay=true;S.ovMode=mode;S.cur=e;q.blur();
  const u=await prep(e);const img=$('#wImg'),ini=$('#wIni');
  if(u){img.src=u;img.style.display='block';ini.style.display='none'}else{img.removeAttribute('src');img.style.display='none';ini.style.display='grid';ini.textContent=initials(e.name||e.id)}
  const nm=e.name||e.id,wn=$('#wName');wn.textContent=nm;wn.style.fontSize=(nm.length>30?3.4:nm.length>22?4:nm.length>15?4.5:5)+'rem';
- $('#wId').textContent=e.id+(e.slip?'  ·  Slip '+e.slip:'');
+ $('#wId').textContent=e.id+(mode!=='award'&&e.slip?'  ·  Slip '+e.slip:'');
  const fl=[['Designation',e.desig,1],['Zone',e.zone,0],['Department',e.ward,0]].filter(x=>x[1]);
  $('#wFlds').innerHTML=fl.map(x=>`<div class="f el${x[2]?' w2':''}"><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('');
- $('#actAbsent').style.display='';$('#actMain').textContent=mode==='rand'?'Draw Next':'Next';
+ $('#actAbsent').style.display=mode==='award'?'none':'';$('#actMain').textContent='Next';
  const st=$('#stage');st.classList.add('open');st.classList.remove('mv');
  requestAnimationFrame(()=>requestAnimationFrame(()=>{st.classList.add('show');fanfare();setTimeout(confettiStart,350)}));
  S.busy=false}
-async function closeWinner(){if(!S.overlay)return;const st=$('#stage');st.classList.remove('show');confettiStop();await sleep(850);st.classList.remove('open');S.overlay=false;resetReel();if(S.ovMode==='find'){q.value='';setTimeout(()=>q.focus(),100)}}
+async function closeWinner(){if(!S.overlay)return;const st=$('#stage');st.classList.remove('show');confettiStop();await sleep(850);st.classList.remove('open');S.overlay=false;resetReel();if(S.ovMode==='find'||S.ovMode==='award'){q.value='';setTimeout(()=>q.focus(),100)}}
 $('#actClose').onclick=closeWinner;
 $('#actMain').onclick=primary;
-async function primary(){if(S.ovMode==='rand'){await closeWinner();startDraw()}else closeWinner()}
-$('#actAbsent').onclick=async()=>{const e=S.cur,mode=S.ovMode;if(!await server({action:'unwin',id:e.id}))return;S.drawn=S.drawn.filter(x=>x.id!==e.id);S.absent.add(e.key);save();counts();renderDrawer();await closeWinner();if(mode==='rand')startDraw()};
+async function primary(){closeWinner()}
+$('#actAbsent').onclick=async()=>{const e=S.cur,mode=S.ovMode;if(!await server({action:'unwin',id:e.id}))return;S.drawn=S.drawn.filter(x=>x.id!==e.id);S.absent.add(e.key);save();counts();renderDrawer();await closeWinner();foot()};
 
-/* ---------- random draw ---------- */
-function counts(){const t=S.emps.length,w=S.drawn.length;$('#cTot').textContent=t;$('#cWin').textContent=w;$('#cRem').textContent=Math.max(0,t-w-S.absent.size);$('#winN').textContent=w}
-const rc=c=>/\d/.test(c)?String(rnd(10)):/[a-z]/i.test(c)?String.fromCharCode(65+rnd(26)):c;
-function buildReel(id){const t=$('#tiles');t.innerHTML='';const n=id.length;t.style.fontSize=Math.min(9,78/(n*.9))+'rem';[...id].forEach(c=>{const s=document.createElement('div');s.className='t';s.textContent=rc(c);t.appendChild(s)});const r=$('#rname');r.className='rname';r.innerHTML='&nbsp;'}
-function resetReel(){$('#reel').classList.remove('on');$('#idle').classList.remove('hide')}
-async function startDraw(){
- if(S.busy||S.overlay||!S.started||S.mode!=='rand')return;
- const pool=S.emps.filter(e=>e.slip&&!S.drawn.some(x=>x.id===e.id)&&!S.absent.has(e.key));
- if(S.drawn.length>=10){toast('10 winners already picked for Day '+S.day);return}
- if(!pool.length){toast('Everyone has been drawn — use "Reset draw" in Winners to start again');return}
- S.busy=true;ac();closeDrawer();
- const w=pool[rnd(pool.length)];
- const pre=prep(w);buildReel(w.id);$('#idle').classList.add('hide');$('#reel').classList.add('on');
- await sleep(500);await runReel(w,pool);await pre;
-  await sleep(420);S.busy=false;showWinner(w,'rand')}
-function runReel(w,pool){return new Promise(res=>{const ch=[...w.id],tl=$$('#tiles .t'),rn=$('#rname');
- const step=Math.min(520,2300/ch.length),lock=ch.map((_,i)=>2300+i*step),total=lock[lock.length-1]+900,T0=performance.now();
- let lr=0,ln=0,lt=0,done=false;
- (function f(now){const t=now-T0;
-  if(now-lr>52){lr=now;tl.forEach((el,i)=>{if(t<lock[i])el.textContent=rc(ch[i])})}
-  tl.forEach((el,i)=>{if(t>=lock[i]&&!el.classList.contains('lk')){el.textContent=ch[i];el.classList.add('lk');lockS()}});
-  if(now-lt>115&&t<total-500){lt=now;tick()}
-  const gap=50+(t/total)*170;
-  if(!done&&now-ln>gap&&t<total-450){ln=now;rn.textContent=pool[rnd(pool.length)].name||pool[rnd(pool.length)].id}
-  if(t>=total-450&&!rn.classList.contains('lk')){rn.textContent=w.name||w.id;rn.classList.add('lk')}
-  if(t<total)requestAnimationFrame(f);else{done=true;res()}})(T0)})}
-$('#drawBtn').onclick=startDraw;
+function counts(){$('#winN').textContent=S.mode==='award'?S.awShown.length:S.drawn.length}
+function resetReel(){}
 
 /* ---------- drawer ---------- */
-function renderDrawer(){const l=$('#dl');if(!S.drawn.length){l.innerHTML='<div class="empty">No winners yet</div>';return}
- l.innerHTML=S.drawn.map((x,i)=>{const e=S.byId.get(x.id)||{id:x.id,name:''},f=photoFor(e.id);return`<div class="wi"><span class="no">${i+1}</span><span class="av">${f?`<img src="${urlOf(f)}">`:initials(e.name||e.id)}</span><div class="tx"><div class="n">${esc(e.name||e.id)}</div><div class="i">${esc(e.id)}${e.zone?' · '+esc(e.zone):''}</div></div></div>`}).join('');l.scrollTop=l.scrollHeight}
+function renderDrawer(){const l=$('#dl'),aw=S.mode==='award',L=aw?S.awShown:S.drawn,M=aw?S.awById:S.byId;if(!L.length){l.innerHTML='<div class="empty">No winners yet</div>';return}
+ l.innerHTML=L.map((x,i)=>{const e=M.get(x.id)||{id:x.id,name:''},f=photoFor(e.id);return`<div class="wi"><span class="no">${i+1}</span><span class="av">${f?`<img src="${urlOf(f)}">`:initials(e.name||e.id)}</span><div class="tx"><div class="n">${esc(e.name||e.id)}</div><div class="i">${esc(e.id)}${e.zone?' · '+esc(e.zone):''}</div></div></div>`}).join('');l.scrollTop=l.scrollHeight}
 function openDrawer(){renderDrawer();$('#drawer').classList.add('on')}
 function closeDrawer(){$('#drawer').classList.remove('on')}
 $('#winBtn').onclick=()=>$('#drawer').classList.contains('on')?closeDrawer():openDrawer();
 $('#closeDr').onclick=closeDrawer;
-$('#resetBtn').style.display='none';$('#resetBtn').onclick=()=>{if(S.busy||S.overlay)return;if(confirm('Clear all winners and start the random draw again from scratch?')){S.drawn=[];S.absent=new Set();save();counts();renderDrawer();toast('Draw has been reset')}};
-$('#csvBtn').onclick=()=>{if(!S.drawn.length){toast('No winners yet');return}
+$('#resetBtn').style.display='none';
+$('#csvBtn').onclick=()=>{const aw=S.mode==='award',L=aw?S.awShown:S.drawn,M=aw?S.awById:S.byId;if(!L.length){toast('No winners yet');return}
  const c=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- const rows=[['S.No','Employee ID','Name','Designation','Zone','Department','Slip No','Drawn at']];S.drawn.forEach((x,i)=>{const e=S.byId.get(x.id)||{};rows.push([i+1,x.id,e.name,e.desig,e.zone,e.ward,e.slip,x.t])});
+ const rows=[['S.No','Employee ID','Name','Designation','Zone','Department','Slip No','Drawn at']];L.forEach((x,i)=>{const e=M.get(x.id)||{};rows.push([i+1,x.id,e.name,e.desig,e.zone,e.ward,e.slip,x.t])});
  const b=new Blob(['﻿'+rows.map(r=>r.map(c).join(',')).join('\r\n')],{type:'text/csv'}),a=document.createElement('a'),d=new Date(),p=n=>String(n).padStart(2,'0');
- a.href=URL.createObjectURL(b);a.download=`LuckyDraw_Winners_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+ a.href=URL.createObjectURL(b);a.download=`${aw?'Award':'LuckyDraw'}_Winners_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
 
 /* ---------- misc ---------- */
 function muteUI(){$('#muteBtn').textContent=S.muted?'🔇':'🔊'}
 $('#muteBtn').onclick=()=>{S.muted=!S.muted;try{localStorage.setItem('ld_muted',S.muted?'1':'0')}catch(e){}muteUI()};
 $('#fsBtn').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})};
-$('#allBtn').onclick=async()=>{await load();$('#allT').textContent=`Day ${S.day} Lucky Draw Winners`;
- $('#allG').innerHTML=S.drawn.map((x,i)=>{const e=S.byId.get(x.id),f=photoFor(e.id);return`<div class="w"><div class="ph">${f?`<img src="${urlOf(f)}" alt="">`:esc(initials(e.name))}</div><b>${i+1}. ${esc(e.name)}</b><small>${esc(e.id)}</small><small>${esc(e.ward)}</small><small>Slip ${esc(e.slip||'-')}</small></div>`}).join('')||'<p>No winners yet</p>';
+$('#allBtn').onclick=async()=>{await load();const aw=S.mode==='award',L=aw?S.awShown:S.drawn,M=aw?S.awById:S.byId;$('#allT').textContent=`Day ${S.day} ${aw?'Award':'Lucky Draw'} Winners`;
+ $('#allG').innerHTML=L.map((x,i)=>{const e=M.get(x.id),f=photoFor(e.id);return`<div class="w"><div class="ph">${f?`<img src="${urlOf(f)}" alt="">`:esc(initials(e.name))}</div><b>${i+1}. ${esc(e.name)}</b><small>${esc(e.id)}</small><small>${esc(e.ward)}</small>${aw?'':`<small>Slip ${esc(e.slip||'-')}</small>`}</div>`}).join('')||'<p>No winners yet</p>';
  closeDrawer();$('#allv').classList.add('on')};
 $('#allX').onclick=()=>$('#allv').classList.remove('on');
 $('#chgBtn').onclick=()=>{if(confirm('Go back and select a different folder?'))location.reload()};
@@ -445,8 +425,7 @@ addEventListener('keydown',e=>{if(!S.started)return;
  if($('#allv').classList.contains('on')){if(e.key==='Escape')$('#allv').classList.remove('on');return}
  if(S.busy){e.preventDefault();return}
  if(e.key==='Escape'){closeDrawer();return}
- if(S.mode==='rand'&&(e.key===' '||e.key==='Enter')){if(document.activeElement&&document.activeElement.tagName==='BUTTON')document.activeElement.blur();e.preventDefault();startDraw()}
- else if(S.mode==='find'&&document.activeElement!==q&&e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){q.focus()}});
+ if(document.activeElement!==q&&e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){q.focus()}});
 })();
 </script>
 </body>
